@@ -38,16 +38,19 @@
  #include <map>
  #include <memory>
  #include <span>
-@@ -631,6 +633,119 @@
+@@ -630,6 +632,119 @@
+   RTC_DCHECK_RUN_ON(thread_);
    RTC_LOG(LS_INFO) << "Network change was observed";
    UpdateNetworksOnce();
- }
++}
 +
 +// ---- fp: custom WebRTC IP ----
 +std::string FpTrimWs(const std::string& s) {
 +  std::string r = s;
-+  while (!r.empty() && (r.back() == ' ' || r.back() == '\t' ||
-+                        r.back() == '\r' || r.back() == '\n')) {
++  while (!r.empty() && (r.back() == ' ' || r.back() == '	' ||
++                        r.back() == '
++' || r.back() == '
++')) {
 +    r.pop_back();
 +  }
 +  return r;
@@ -152,13 +155,10 @@
 +    // Disable mDNS obfuscation so the custom IP is exposed directly.
 +    network->set_mdns_responder_provider(nullptr);
 +  }
-+}
-+
-+
+ }
+ 
  #if defined(WEBRTC_POSIX)
- NetworkMonitorInterface::InterfaceInfo BasicNetworkManager::GetInterfaceInfo(
-     struct ifaddrs* cursor) const {
-@@ -1116,6 +1231,8 @@
+@@ -1117,6 +1232,8 @@
    if (!CreateNetworks(false, &list)) {
      NotifyError();
    } else {
@@ -173,16 +173,17 @@
 # MERGE: HIGH risk (WebRTC), keep in sync with network.cc changes.
 --- a/third_party/webrtc/rtc_base/network.h
 +++ b/third_party/webrtc/rtc_base/network.h
-@@ -478,6 +478,9 @@
+@@ -478,6 +478,10 @@
    friend class NetworkManager;
  };
  
 +// fp: override host candidate IPs (config/env driven).
 +IPAddress GetCustomWebRtcIp();
 +void ApplyCustomWebRtcIp(std::vector<std::unique_ptr<Network>>& list);
- 
++
  // Base class for NetworkManager implementations.
  class RTC_EXPORT NetworkManagerBase : public NetworkManager {
+  public:
 # --- third_party/blink/renderer/platform/p2p/ipc_network_manager.cc ---
 # RANGE: network IP list rewrite (IpcNetworkManager).
 # PURPOSE: replace host network IPs with configured webrtc_ip so
@@ -775,15 +776,7 @@
  
  #include <inttypes.h>
  
-@@ -97,6 +98,7 @@
- #include "third_party/blink/renderer/core/typed_arrays/array_buffer/array_buffer_contents.h"
- #include "third_party/blink/renderer/core/typed_arrays/array_buffer_view_helpers.h"
- #include "third_party/blink/renderer/core/typed_arrays/dom_array_buffer.h"
-+#include "third_party/blink/renderer/core/typed_arrays/dom_typed_array.h"
- #include "third_party/blink/renderer/modules/webcodecs/video_frame.h"
- #include "third_party/blink/renderer/modules/webgl/angle_instanced_arrays.h"
- #include "third_party/blink/renderer/modules/webgl/ext_blend_min_max.h"
-@@ -3981,6 +3983,65 @@
+@@ -3982,6 +3983,65 @@
                                                      GLenum pname) {
    if (isContextLost())
      return ScriptValue::CreateNull(script_state->GetIsolate());
@@ -849,7 +842,7 @@
    const int kIntZero = 0;
    switch (pname) {
      case GL_ACTIVE_TEXTURE:
-@@ -4497,6 +4558,22 @@
+@@ -4502,6 +4562,19 @@
    }
  
    GLint range[2] = {0, 0};
@@ -866,16 +859,13 @@
 +      }
 +    }
 +  }
-+  GLint precision = 0;
-+  ContextGL()->GetShaderPrecisionFormat(shader_type, precision_type, range,
-+                                        &precision);
-   return MakeGarbageCollected<WebGLShaderPrecisionFormat>(range[0], range[1],
-                                                           precision);
- }
-@@ -4514,6 +4591,28 @@
- 
-   Vector<String> result;
- 
+   GLint precision = 0;
+   ContextGL()->GetShaderPrecisionFormat(shader_type, precision_type, range,
+                                         &precision);
+@@ -4525,6 +4598,25 @@
+   for (ExtensionTracker* tracker : extensions_) {
+     if (ExtensionSupportedAndAllowed(tracker)) {
+       result.push_back(tracker->ExtensionName());
 +    }
 +  }
 +
@@ -895,9 +885,6 @@
 +          break;
 +        start = comma + 1;
 +      }
-+  for (ExtensionTracker* tracker : extensions_) {
-+    if (ExtensionSupportedAndAllowed(tracker)) {
-+      result.push_back(tracker->ExtensionName());
      }
    }
  
@@ -1187,7 +1174,16 @@
 # TimeZoneController::Init() and before any JS runs.
 --- a/third_party/blink/renderer/core/core_initializer.cc
 +++ b/third_party/blink/renderer/core/core_initializer.cc
-@@ -60,6 +60,7 @@
+@@ -29,6 +29,8 @@
+  */
+ 
+ #include "third_party/blink/renderer/core/core_initializer.h"
++#include "third_party/blink/renderer/core/frame/fp_config_helpers.h"
++#include "base/containers/span.h"
+ 
+ #include "third_party/blink/public/platform/platform.h"
+ #include "third_party/blink/public/web/blink.h"
+@@ -60,6 +62,7 @@
  #include "third_party/blink/renderer/core/script_type_names.h"
  #include "third_party/blink/renderer/core/svg_names.h"
  #include "third_party/blink/renderer/core/timezone/timezone_controller.h"
@@ -1195,10 +1191,10 @@
  #include "third_party/blink/renderer/core/trustedtypes/trusted_type_policy_factory.h"
  #include "third_party/blink/renderer/core/trustedtypes/trusted_types_names.h"
  #include "third_party/blink/renderer/core/workers/worker_thread.h"
-@@ -173,6 +174,25 @@
-   ScriptStateImpl::Init();
+@@ -174,6 +177,24 @@
  
    TimeZoneController::Init();
+ 
 +  // fp: override default timezone from FP_CONFIG "tz_id" (e.g.
 +  // "America/New_York"). Applies to Date/Intl in this renderer process.
 +  // Must run after TimeZoneController::Init() so the monitor client is
@@ -1216,7 +1212,6 @@
 +      }
 +    }
 +  }
-+
 +
    FontGlobalContext::Init();
  
@@ -1376,11 +1371,10 @@
  
  #include "third_party/blink/public/mojom/frame/lifecycle.mojom-shared.h"
  #include "third_party/blink/public/mojom/permissions/permission.mojom-shared.h"
-@@ -101,6 +102,21 @@
-     StopListening();
+@@ -102,6 +103,20 @@
  }
  
-+V8PermissionState PermissionStatus::state() const {
+ V8PermissionState PermissionStatus::state() const {
 +  // fp: override from FP_CONFIG "permissions_status" (granted/prompt/denied)
 +  // for all queried permissions. Intercepts the final read path.
 +  {
@@ -1499,12 +1493,10 @@
  
  #include "third_party/blink/public/common/css/scripting.h"
  #include "third_party/blink/renderer/core/css/css_resolution_units.h"
-@@ -393,6 +394,18 @@
-       frame->GetPage()->GetChromeClient().GetScreenInfo(*frame)));
- }
+@@ -395,6 +396,16 @@
  
-+mojom::blink::PreferredColorScheme MediaValues::CalculatePreferredColorScheme(
-+    LocalFrame* frame) {
+ mojom::blink::PreferredColorScheme MediaValues::CalculatePreferredColorScheme(
+     LocalFrame* frame) {
 +  // fp: override from FP_CONFIG "prefers_color_scheme" (light/dark).
 +  {
 +    std::string fp_pcs = FpConfigString("prefers_color_scheme");
@@ -1606,10 +1598,23 @@
  
  #include <cmath>
  #include <cstdint>
-@@ -511,6 +512,19 @@
-           snapshot->PaintImageForCurrentFrame().GetSkImageInfo().bounds();
-       DCHECK(!bounds.intersect(SkIRect::MakeXYWH(sx, sy, sw, sh)));
+@@ -110,6 +111,9 @@
+ #include "third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.h"
+ #include "third_party/blink/renderer/core/frame/local_dom_window.h"
+ 
++#include "third_party/blink/renderer/core/offscreencanvas/offscreen_canvas.h"
++#include "third_party/blink/renderer/core/frame/local_dom_window.h"
++
+ namespace blink {
+ 
+ class MemoryManagedPaintCanvas;
+@@ -517,6 +521,22 @@
+     if (read_pixels_successful && RuntimeEnabledFeatures::FingerprintingCanvasImageDataNoiseEnabled()) {
+       StaticBitmapImage::ShuffleSubchannelColorData(image_data_pixmap.addr(), image_data_pixmap.info(), sx, sy);
      }
++    if (read_pixels_successful && RuntimeEnabledFeatures::FingerprintingCanvasImageDataNoiseEnabled()) {
++      StaticBitmapImage::ShuffleSubchannelColorData(image_data_pixmap.addr(), image_data_pixmap.info(), sx, sy);
++    }
 +    // fp: deterministic noise on getImageData readback (same scheme as
 +    // toDataURL/toBlob export noise, reuse canvas_noise_seed).
 +    if (read_pixels_successful) {
@@ -1623,15 +1628,52 @@
 +            image_data_pixmap.computeByteSize(),
 +            static_cast<uint64_t>(fp_seed), fp_strength);
 +      }
-     }
    }
  
+   return image_data;
+@@ -1159,6 +1179,36 @@
+       font, direction, state.GetTextBaseline(), state.GetTextAlign(), text,
+       host->GetPlainTextPainter());
+ 
++  // fp: deterministic per-font-family metric perturbation (font metric
++  // fingerprint defense). Factor is derived from (measure_text_seed,
++  // family name) so relative widths across families drift apart, making
++  // metric-based fingerprinting unstable vs the real browser, while
++  // staying deterministic across sessions for the same seed.
++  {
++    int64_t fp_mseed = FpConfigInt64("measure_text_seed", 0);
++    if (fp_mseed != 0 && font) {
++      std::string fam_name;
++      const FontFamily* fam = &font->GetFontDescription().Family();
++      if (fam && !fam->FamilyIsGeneric()) {
++        fam_name = fam->FamilyName().Utf8();
++      }
++      uint64_t h = static_cast<uint64_t>(fp_mseed);
++      for (char ch : fam_name) {
++        h ^= static_cast<uint8_t>(ch);
++        h *= 0x9E3779B97F4A7C15ULL;
++      }
++      h ^= h >> 30;
++      h *= 0xBF58476D1CE4E5B9ULL;
++      h ^= h >> 27;
++      h *= 0x94D049BB133111EBULL;
++      h ^= h >> 31;
++      double factor = 1.0 +
++                      (static_cast<double>(h & 0xFFFF) / 32767.5 - 1.0) *
++                          0.0004;
++      text_metrics->Shuffle(factor);
++    }
++  }
++
+   // Scale text metrics if enabled
+   if (RuntimeEnabledFeatures::FingerprintingCanvasMeasureTextNoiseEnabled()) {
+     if (HostAsOffscreenCanvas()) {
 # --- third_party/blink/renderer/platform/fonts/font_cache.cc ---
 # RANGE: FontCache::GetFontData entry.
 # PURPOSE: hide configured fonts at the font-matching source -
 # nullptr triggers the normal fallback chain so check() AND metric
-# probing (span/measureText) both see the font as absent; layout
-# stays self-consistent (no JS hooks). Generic families always
+# probing (span/measureText width) both see the font as absent; layout
+# stays self-consistent (no JS-level hooks). Generic families always
 # exempt; web fonts bypass FontCache.
 # CONFIG: fonts_whitelist (whitelist wins), fonts_blocklist.
 # MERGE: HIGH risk - font matching internals refactor often;
@@ -1646,14 +1688,10 @@
  
  #include <unicode/uscript.h>
  
-@@ -173,6 +174,17 @@
-   LayoutLocale::AcceptLanguagesChanged(accept_languages);
- }
- 
-+const SimpleFontData* FontCache::GetFontData(
-+    const FontDescription& font_description,
-+    const AtomicString& family,
-+    AlternateFontName altername_font_name) {
+@@ -177,6 +178,13 @@
+     const FontDescription& font_description,
+     const AtomicString& family,
+     AlternateFontName altername_font_name) {
 +  // fp: hide configured fonts at the font-matching source. Returning
 +  // nullptr triggers the normal fallback chain, so check() AND metric
 +  // probing (span/measureText width) both see the font as absent, and
@@ -1778,10 +1816,10 @@
  
  #include <algorithm>
  #include <bitset>
-@@ -3480,7 +3481,10 @@
-   }
-   Vector<gfx::RectF> result;
-   for (auto& quad : quads) {
+@@ -3483,7 +3484,10 @@
+     if (RuntimeEnabledFeatures::FingerprintingClientRectsNoiseEnabled()) {
+       quad.Scale(GetDocument().GetNoiseFactorX(), GetDocument().GetNoiseFactorY());
+     }
 -    result.emplace_back(quad.BoundingBox());
 +    gfx::RectF fp_rect = quad.BoundingBox();
 +    // fp: deterministic subpixel perturbation (rasterizer fingerprint).
@@ -1790,7 +1828,7 @@
    }
    return result;
  }
-@@ -3496,6 +3500,8 @@
+@@ -3499,6 +3503,8 @@
    for (auto& quad : quads) {
      result.Union(quad.BoundingBox());
    }
