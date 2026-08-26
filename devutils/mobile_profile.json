@@ -1,0 +1,41 @@
+{
+  "说明": "移动设备指纹配置模板（对齐商业产品 Multilogin Android 配置文件 / AdsPower UA 联动分辨率）。",
+  "用法": "launch.ps1 -FPConfig devutils/mobile_profile.json -UserAgent \"<移动 UA>\" -Lang en-US",
+  "配置": {
+    "screen_width": 390,
+    "screen_height": 844,
+    "screen_avail_width": 390,
+    "screen_avail_height": 844,
+    "screen_color_depth": 24,
+    "max_touch_points": 5,
+    "hardware_concurrency": 8,
+    "device_memory": 8,
+    "audio_sample_rate": 48000,
+    "audio_max_channels": 2,
+    "audio_output_latency_ms": 25,
+    "webgl_max_texture_size": 16384,
+    "webgl_max_renderbuffer_size": 16384,
+    "webgl_vendor": "Google Inc. (Apple)",
+    "webgl_renderer": "ANGLE (Apple, Apple M2, OpenGL 4.1)",
+    "webgpu_vendor": "0x106b",
+    "webgpu_architecture": "apple",
+    "webgpu_device": "0x0000",
+    "webgpu_description": "Apple M2",
+    "do_not_track": "1",
+    "canvas_noise_seed": 12345,
+    "canvas_noise_strength": 2,
+    "measure_text_seed": 555,
+    "fonts_whitelist": "Arial,Helvetica,sans-serif",
+    "prefers_color_scheme": "light",
+    "media_devices_audio_input": 1,
+    "media_devices_video_input": 1,
+    "media_devices_audio_output": 1
+  },
+  "联动注意": [
+    "视口（viewport）需与 screen 尺寸匹配：Electron 封装时用 --window-size=390,844（或 CDP Emulation.setDeviceMetricsOverride）",
+    "移动 UA 必须与 screen/硬件并发等一致（检测方核对 UA 平台特征）",
+    "fonts_whitelist 需含目标平台字体（移动端 Helvetica 系）",
+    "tz_id 建议与目标区域匹配（如 America/New_York）",
+    "deviceMemory/hardwareConcurrency 用移动设备常见值（4-8）"
+  ]
+}
